@@ -193,7 +193,8 @@ interface AppContextType {
   state: AppState;
   // Customer actions
   fetchCustomers: (params?: URLSearchParams) => Promise<void>;
-  updateCustomer: (id: string, updates: Partial<Customer>) => Promise<void>;
+  createCustomer: (customer: any) => Promise<void>;
+  updateCustomer: (id: string, updates: any) => Promise<void>;
   getCustomerBills: (customerId: string) => Promise<Bill[]>;
   getCustomerPayments: (customerId: string) => Promise<Payment[]>;
   getCustomerConnectionLogs: (customerId: string) => Promise<ConnectionLog[]>;
@@ -251,7 +252,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   }, []);
 
-  const updateCustomer = useCallback(async (id: string, updates: Partial<Customer>) => {
+  const createCustomer = useCallback(async (customer: any) => {
+    try {
+      dispatch({ type: 'SET_ERROR', payload: null });
+      const newCustomer = await customerApi.create(customer);
+      dispatch({ type: 'UPDATE_CUSTOMER', payload: newCustomer });
+    } catch (error) {
+      dispatch({ type: 'SET_ERROR', payload: 'Failed to create customer' });
+    }
+  }, []);
+
+  const updateCustomer = useCallback(async (id: string, updates: any) => {
     try {
       dispatch({ type: 'SET_ERROR', payload: null });
       const updatedCustomer = await customerApi.update(id, updates);
@@ -460,10 +471,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const toggleRowExpansion = useCallback((type: 'customers' | 'users', id: string) => {
     dispatch({ type: 'TOGGLE_ROW_EXPANSION', payload: { type, id } });
   }, []);
-
   const contextValue: AppContextType = useMemo(() => ({
     state,
     fetchCustomers,
+    createCustomer,
     updateCustomer,
     getCustomerBills,
     getCustomerPayments,
@@ -486,6 +497,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }), [
     state,
     fetchCustomers,
+    createCustomer,
     updateCustomer,
     getCustomerBills,
     getCustomerPayments,

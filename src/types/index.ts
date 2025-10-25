@@ -15,8 +15,6 @@ export interface Customer {
   email?: string;
   registrationDate: string;
   lastPaymentDate?: string;
-  totalAmount: number;
-  outstandingAmount: number;
   createdAt: string;
   updatedAt: string;
   __v: number;
