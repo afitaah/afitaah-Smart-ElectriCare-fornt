@@ -39,18 +39,16 @@ const apiRequest = async <T>(
   try {
     const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
     
-    // Handle 401 Unauthorized responses
-    if (response.status === 401) {
+    // Handle 401 Unauthorized and 403 Forbidden responses
+    if (response.status === 401 || response.status === 403) {
       clearAuthData();
       window.dispatchEvent(new CustomEvent('auth:logout', { 
-        detail: { reason: 'unauthorized' } 
+        detail: { 
+          reason: response.status === 401 ? 'unauthorized' : 'forbidden',
+          message: 'Your session has expired. Please log in again.'
+        } 
       }));
       throw new Error('Authentication required');
-    }
-    
-    // Handle 403 Forbidden responses
-    if (response.status === 403) {
-      throw new Error('Access denied');
     }
     
     if (!response.ok) {
@@ -69,6 +67,12 @@ const apiRequest = async <T>(
     return result;
   } catch (error) {
     console.error('API request failed:', error);
+    
+    // Handle network errors that might indicate server issues
+    if (error instanceof TypeError && error.message.includes('fetch')) {
+      throw new Error('Network error. Please check your connection and try again.');
+    }
+    
     throw error;
   }
 };
@@ -105,6 +109,22 @@ export const authApi = {
   }
 };
 
+// Customer API payload interface (matches backend expectations with numeric status values)
+interface CustomerApiPayload {
+  name: string;
+  phone: string;
+  watchId: string;
+  address: string;
+  email?: string;
+  status: number;
+  prStatus: number;
+  scStatus: number;
+  billingStatus: number;
+  paymentStatus: number;
+  connectionStatus: number;
+  registrationDate: string;
+}
+
 // Customer API
 export const customerApi = {
   getAll: (filter?: CustomerFilter): Promise<Customer[]> => 
@@ -119,13 +139,13 @@ export const customerApi = {
   getById: (id: string): Promise<Customer> => 
     apiRequest<Customer>(`/customers/${id}`),
   
-  create: (customer: Omit<Customer, 'id' | '_id' | 'createdAt' | 'updatedAt' | '__v'>): Promise<Customer> => 
+  create: (customer: CustomerApiPayload): Promise<Customer> => 
     apiRequest<Customer>('/customers', {
       method: 'POST',
       body: JSON.stringify(customer),
     }),
   
-  update: (id: string, customer: Partial<Customer>): Promise<Customer> => 
+  update: (id: string, customer: Partial<CustomerApiPayload>): Promise<Customer> => 
     apiRequest<Customer>(`/customers/${id}`, {
       method: 'PUT',
       body: JSON.stringify(customer),

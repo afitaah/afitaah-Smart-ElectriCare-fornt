@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Search, 
   Plus, 
@@ -11,90 +11,74 @@ import {
 } from 'lucide-react';
 import { rateApi } from '../utils/api';
 import { Rate } from '../types';
+import RateModal from '../components/RateModal';
+import { useToastContext } from '../context/ToastContext';
 
 const Rates: React.FC = () => {
   const [rates, setRates] = useState<Rate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [editingRate, setEditingRate] = useState<Rate | null>(null);
-  const [formData, setFormData] = useState({
-    rateValue: '',
-    description: '',
-    effectiveDate: '',
-    isActive: false
-  });
+  
+  // Modal state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
+  const [selectedRate, setSelectedRate] = useState<Rate | null>(null);
+  
+  const { showSuccess, showError } = useToastContext();
 
-  useEffect(() => {
-    fetchRates();
-  }, []);
-
-  const fetchRates = async () => {
+  const fetchRates = useCallback(async () => {
     try {
       setLoading(true);
+      setError(null);
       const data = await rateApi.getAll();
       setRates(data);
     } catch (err) {
-      setError('Failed to fetch rates');
+      const errorMessage = 'Failed to fetch rates';
+      setError(errorMessage);
+      showError('Error', errorMessage);
     } finally {
       setLoading(false);
     }
+  }, [showError]);
+
+  useEffect(() => {
+    fetchRates();
+  }, [fetchRates]);
+
+  const handleCreateRate = () => {
+    setModalMode('create');
+    setSelectedRate(null);
+    setIsModalOpen(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const rateData = {
-        ...formData,
-        rateValue: parseFloat(formData.rateValue),
-        isActive: formData.isActive
-      };
-
-      if (editingRate) {
-        await rateApi.update(editingRate.id, rateData);
-      } else {
-        await rateApi.create(rateData);
-      }
-
-      await fetchRates();
-      resetForm();
-    } catch (err) {
-      setError('Failed to save rate');
-    }
+  const handleEditRate = (rate: Rate) => {
+    setModalMode('edit');
+    setSelectedRate(rate);
+    setIsModalOpen(true);
   };
 
-  const handleEdit = (rate: Rate) => {
-    setEditingRate(rate);
-    setFormData({
-      rateValue: rate.rateValue.toString(),
-      description: rate.description || '',
-      effectiveDate: rate.effectiveDate,
-      isActive: rate.isActive
-    });
-    setShowForm(true);
-  };
-
-  const handleDelete = async (id: string) => {
+  const handleDeleteRate = async (id: string) => {
     if (window.confirm('Are you sure you want to delete this rate?')) {
       try {
         await rateApi.delete(id);
         await fetchRates();
+        showSuccess('Rate Deleted', 'Rate has been deleted successfully');
       } catch (err) {
-        setError('Failed to delete rate');
+        const errorMessage = 'Failed to delete rate';
+        setError(errorMessage);
+        showError('Error', errorMessage);
       }
     }
   };
 
-  const resetForm = () => {
-    setFormData({
-      rateValue: '',
-      description: '',
-      effectiveDate: '',
-      isActive: false
-    });
-    setEditingRate(null);
-    setShowForm(false);
+  const handleModalSuccess = (rate: Rate) => {
+    fetchRates();
+  };
+
+  const handleModalClose = () => {
+    setIsModalOpen(false);
+    setSelectedRate(null);
   };
 
   const filteredRates = rates.filter(rate =>
@@ -113,7 +97,7 @@ const Rates: React.FC = () => {
           <p className="text-secondary-600 mt-1">Manage electricity rates per kWh</p>
         </div>
         <button
-          onClick={() => setShowForm(true)}
+          onClick={handleCreateRate}
           className="flex items-center space-x-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
         >
           <Plus className="w-4 h-4" />
@@ -153,83 +137,6 @@ const Rates: React.FC = () => {
         </div>
       </div>
 
-      {/* Add/Edit Form */}
-      {showForm && (
-        <div className="bg-white rounded-lg border border-secondary-200 p-6">
-          <h3 className="text-lg font-semibold text-secondary-900 mb-4">
-            {editingRate ? 'Edit Rate' : 'Add New Rate'}
-          </h3>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-secondary-700 mb-1">
-                  Rate Value ($ per kWh)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={formData.rateValue}
-                  onChange={(e) => setFormData({ ...formData, rateValue: e.target.value })}
-                  className="w-full px-3 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-secondary-700 mb-1">
-                  Effective Date
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={formData.effectiveDate}
-                  onChange={(e) => setFormData({ ...formData, effectiveDate: e.target.value })}
-                  className="w-full px-3 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-secondary-700 mb-1">
-                Description
-              </label>
-              <input
-                type="text"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="e.g., Standard electricity rate"
-                className="w-full px-3 py-2 border border-secondary-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              />
-            </div>
-            <div className="flex items-center space-x-2">
-              <input
-                type="checkbox"
-                id="isActive"
-                checked={formData.isActive}
-                onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                className="w-4 h-4 text-primary-600 border-secondary-300 rounded focus:ring-primary-500"
-              />
-              <label htmlFor="isActive" className="text-sm font-medium text-secondary-700">
-                Set as active rate
-              </label>
-            </div>
-            <div className="flex space-x-3">
-              <button
-                type="submit"
-                className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
-              >
-                {editingRate ? 'Update Rate' : 'Create Rate'}
-              </button>
-              <button
-                type="button"
-                onClick={resetForm}
-                className="px-4 py-2 border border-secondary-300 text-secondary-700 rounded-lg hover:bg-secondary-50 transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
 
       {/* Error Message */}
       {error && (
@@ -318,15 +225,17 @@ const Rates: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center space-x-2">
                         <button
-                          onClick={() => handleEdit(rate)}
+                          onClick={() => handleEditRate(rate)}
                           className="text-primary-600 hover:text-primary-900 transition-colors"
+                          title="Edit rate"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleDelete(rate.id)}
-                          className="text-danger-600 hover:text-danger-900 transition-colors"
+                          onClick={() => handleDeleteRate(rate.id)}
+                          className="text-danger-600 hover:text-danger-900 transition-colors disabled:opacity-50"
                           disabled={rate.isActive}
+                          title={rate.isActive ? "Cannot delete active rate" : "Delete rate"}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -339,6 +248,15 @@ const Rates: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Rate Modal */}
+      <RateModal
+        isOpen={isModalOpen}
+        onClose={handleModalClose}
+        onSuccess={handleModalSuccess}
+        rate={selectedRate}
+        mode={modalMode}
+      />
     </div>
   );
 };

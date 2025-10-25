@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react';
 import { UserWithoutPassword } from '../types';
 import { authApi } from '../utils/api';
+import { useToastContext } from './ToastContext';
 
 // Auth state interface
 interface AuthState {
@@ -93,6 +94,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 // Auth provider component
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(authReducer, initialState);
+  const { showWarning } = useToastContext();
 
   // Check for existing token on mount
   useEffect(() => {
@@ -122,6 +124,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     checkAuthStatus();
   }, []);
+
+  // Listen for automatic logout events (e.g., from API 401 responses)
+  useEffect(() => {
+    const handleAuthLogout = (event: CustomEvent) => {
+      console.log('Authentication expired, logging out automatically');
+      
+      // Show warning toast to inform user
+      showWarning(
+        'Session Expired',
+        event.detail?.message || 'Your session has expired. Please log in again.',
+        6000
+      );
+      
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
+      dispatch({ type: 'AUTH_LOGOUT' });
+    };
+
+    window.addEventListener('auth:logout', handleAuthLogout as EventListener);
+
+    return () => {
+      window.removeEventListener('auth:logout', handleAuthLogout as EventListener);
+    };
+  }, [showWarning]);
 
   // Login function
   const login = async (username: string, password: string) => {

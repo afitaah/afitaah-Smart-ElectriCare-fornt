@@ -3,25 +3,25 @@ import { useLocation } from 'react-router-dom';
 import { 
   ChevronDown, 
   ChevronRight, 
-  Eye, 
   Edit, 
   Mail, 
   Calendar,
-  Shield,
   Activity,
   CheckCircle,
   XCircle,
   User,
-  Building
+  Building,
+  Plus
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Customer, ActivityLog } from '../types';
 import GlobalFilter from '../components/GlobalFilter';
+import CustomerModal from '../components/CustomerModal';
 import { useGlobalFilter } from '../hooks/useGlobalFilter';
 import { CUSTOMER_FILTERS } from '../types/filter';
 
 const Customers: React.FC = () => {
-  const { state, fetchCustomers, getCustomerActivityLogs, toggleRowExpansion } = useApp();
+  const { state, fetchCustomers, createCustomer, updateCustomer, getCustomerActivityLogs, toggleRowExpansion } = useApp();
   const location = useLocation();
   const initializedRef = useRef(false);
   const [expandedCustomerData, setExpandedCustomerData] = useState<{
@@ -30,6 +30,11 @@ const Customers: React.FC = () => {
       loading: boolean;
     }
   }>({});
+  
+  // Modal state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
   // Use global filter hook
   const {
@@ -99,6 +104,38 @@ const Customers: React.FC = () => {
     toggleRowExpansion('customers', customerId);
     if (!state.expandedRows.customers.has(customerId)) {
       loadCustomerDetails(customerId);
+    }
+  };
+
+  // Modal handlers
+  const handleCreateCustomer = () => {
+    setModalMode('create');
+    setSelectedCustomer(null);
+    setIsModalOpen(true);
+  };
+
+  const handleEditCustomer = (customer: Customer) => {
+    setModalMode('edit');
+    setSelectedCustomer(customer);
+    setIsModalOpen(true);
+  };
+
+  const handleModalClose = () => {
+    setIsModalOpen(false);
+    setSelectedCustomer(null);
+  };
+
+  const handleModalSuccess = async (customer: Customer) => {
+    try {
+      if (modalMode === 'create') {
+        await createCustomer(customer);
+      } else {
+        await updateCustomer(customer.id, customer);
+      }
+      // Refresh the customers list
+      await fetchCustomers();
+    } catch (error) {
+      console.error('Error refreshing customer list:', error);
     }
   };
 
@@ -183,7 +220,7 @@ const Customers: React.FC = () => {
 
     return (
       <tr className="bg-secondary-50">
-        <td colSpan={8} className="px-6 py-4">
+        <td colSpan={7} className="px-6 py-4">
           {customerData?.loading ? (
             <div className="flex items-center justify-center py-8">
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary-600"></div>
@@ -191,7 +228,7 @@ const Customers: React.FC = () => {
           ) : (
             <div className="space-y-6">
               {/* Customer Details */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="bg-white rounded-lg p-4 border border-secondary-200">
                   <h4 className="font-semibold text-secondary-900 mb-3 flex items-center">
                     <Mail className="w-4 h-4 mr-2" />
@@ -236,22 +273,6 @@ const Customers: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-lg p-4 border border-secondary-200">
-                  <h4 className="font-semibold text-secondary-900 mb-3 flex items-center">
-                    <Shield className="w-4 h-4 mr-2" />
-                    Financial Information
-                  </h4>
-                  <div className="space-y-2 text-sm">
-                    <div>
-                      <span className="text-secondary-500">Total Amount:</span>
-                      <span className="ml-2 font-medium">${customer.totalAmount.toFixed(2)}</span>
-                    </div>
-                    <div>
-                      <span className="text-secondary-500">Outstanding:</span>
-                      <span className="ml-2 font-medium text-danger-600">${customer.outstandingAmount.toFixed(2)}</span>
-                    </div>
-                  </div>
-                </div>
               </div>
 
               {/* Activity Logs */}
@@ -313,9 +334,20 @@ const Customers: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-secondary-900">Customers</h1>
-        <p className="text-secondary-600 mt-1">Manage customer accounts and billing information</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-secondary-900">Customers</h1>
+          <p className="text-secondary-600 mt-1">Manage customer accounts and billing information</p>
+        </div>
+        <div className="mt-4 sm:mt-0">
+          <button
+            onClick={handleCreateCustomer}
+            className="inline-flex items-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 transition-colors"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Add Customer
+          </button>
+        </div>
       </div>
 
       {/* Global Filter Component */}
@@ -367,9 +399,6 @@ const Customers: React.FC = () => {
                   Connection
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">
-                  Outstanding
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-secondary-500 uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
@@ -377,7 +406,7 @@ const Customers: React.FC = () => {
             <tbody className="bg-white divide-y divide-secondary-200">
               {state.loading.customers ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center">
+                  <td colSpan={7} className="px-6 py-12 text-center">
                     <div className="flex items-center justify-center">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
                     </div>
@@ -385,7 +414,7 @@ const Customers: React.FC = () => {
                 </tr>
               ) : state.customers.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-secondary-500">
+                  <td colSpan={7} className="px-6 py-12 text-center text-secondary-500">
                     No customers found
                   </td>
                 </tr>
@@ -423,9 +452,6 @@ const Customers: React.FC = () => {
                           {customer.connectionStatus}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-secondary-900">
-                        ${customer.outstandingAmount.toFixed(2)}
-                      </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <div className="flex items-center space-x-2">
                           <button
@@ -438,10 +464,11 @@ const Customers: React.FC = () => {
                               <ChevronRight className="w-4 h-4" />
                             )}
                           </button>
-                          <button className="text-secondary-600 hover:text-secondary-900 transition-colors">
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          <button className="text-secondary-600 hover:text-secondary-900 transition-colors">
+                          <button 
+                            onClick={() => handleEditCustomer(customer)}
+                            className="text-secondary-600 hover:text-secondary-900 transition-colors"
+                            title="Edit customer"
+                          >
                             <Edit className="w-4 h-4" />
                           </button>
                         </div>
@@ -455,6 +482,15 @@ const Customers: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Customer Modal */}
+      <CustomerModal
+        isOpen={isModalOpen}
+        onClose={handleModalClose}
+        onSuccess={handleModalSuccess}
+        customer={selectedCustomer}
+        mode={modalMode}
+      />
     </div>
   );
 };
